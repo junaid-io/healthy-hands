@@ -6,7 +6,7 @@ const creator = {
     "My hand problems didn't start overnight. They built up over years of marathon gaming sessions and sitting badly at a desk, until stiffness and soreness were part of my normal day. When I finally looked for help, I had no record of when it started or what made it worse. Healthy Hands is the tool I wish I'd had: a simple way to notice changes early and walk into an appointment prepared.",
   whatMyHandsDoMost: 'Gaming, typing and writing',
   favoriteResetHabit: 'High-intensity interval training and ice packing my hands',
-  githubUrl: 'https://github.com/june-s13/healthy-hands',
+  githubUrl: 'https://github.com/junaid-io/healthy-hands',
   contactEmail: 'junaidhussain2077@gmail.com',
 };
 

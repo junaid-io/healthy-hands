@@ -27,7 +27,7 @@ Even when you finally sit down with a doctor or hand therapist, it's surprisingl
 
 ## Say Hello or Contribute
 
-- **GitHub:** `https://github.com/june-s13/healthy-hands`
+- **GitHub:** `https://github.com/junaid-io/healthy-hands`
 - **Website / Portfolio:** `https://www.linkedin.com/in/junaidhussain2049/`
 - **Contact:** `junaidhussain2077@gmail.com`
 
