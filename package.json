@@ -2,6 +2,17 @@
   "name": "healthy-hands",
   "private": true,
   "version": "1.0.0",
+  "description": "Private, browser-based hand and wrist self-checks: webcam range of motion, motor tests, symptom check-ins and a clinician PDF.",
+  "author": "Junaid Hussain (https://github.com/junaid-io)",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://junaid-io.github.io/healthy-hands/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/junaid-io/healthy-hands.git"
+  },
+  "bugs": {
+    "url": "https://github.com/junaid-io/healthy-hands/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

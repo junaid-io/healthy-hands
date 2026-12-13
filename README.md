@@ -76,3 +76,9 @@ src/
 People's results are stored only in their own browser, so nothing personal ever reaches the repository or the Pages site.
 
 Survey questions adapted from QuickDASH (© Institute for Work & Health) and the BCTQ (Levine et al., 1993); the short form is not a validated instrument.
+
+## License
+
+Copyright (C) 2026 Junaid Hussain ([junaid-io](https://github.com/junaid-io)).
+
+Healthy Hands is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
