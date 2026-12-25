@@ -321,8 +321,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5">
-    <div v-if="phase !== 'verify' && phase !== 'saved'" class="grid gap-3 md:grid-cols-[3fr_2fr]">
+  <div class="space-y-5" :class="phase === 'playing' && 'phone-full'">
+    <div v-if="phase !== 'verify' && phase !== 'saved'" class="relative grid shrink-0 gap-3 md:grid-cols-[3fr_2fr]">
       <div v-if="phase === 'playing'" class="stage aspect-[4/3]">
         <video ref="video" class="absolute inset-0 h-full w-full -scale-x-100 object-cover" playsinline muted />
         <canvas ref="overlay" class="absolute inset-0 h-full w-full object-cover" />
@@ -338,14 +338,14 @@ onUnmounted(() => {
         <p class="hint max-w-md">Sit about an arm's length from the camera with your wrist in view. Tracking runs on this device; video is never uploaded or saved.</p>
         <p v-if="error" class="max-w-md text-sm text-clay" role="alert">{{ error }}</p>
         <div>
-          <button type="button" class="btn-primary" :disabled="painStop || phase === 'loading'" @click="start()">
+          <button type="button" class="btn-primary btn-lg max-sm:w-full" :disabled="painStop || phase === 'loading'" @click="start()">
             {{ phase === 'loading' ? 'Starting camera…' : error ? 'Try again' : 'Start camera' }}
           </button>
         </div>
       </div>
-      <div class="stage aspect-[4/3] md:aspect-auto md:min-h-[360px]">
+      <div class="stage md:aspect-auto md:min-h-[360px]" :class="phase === 'playing' ? 'max-md:absolute max-md:right-2 max-md:top-2 max-md:h-32 max-md:w-28 max-md:border max-md:border-line' : 'aspect-[4/3]'">
         <canvas ref="guide" class="absolute inset-0 h-full w-full" aria-hidden="true" />
-        <p class="absolute left-4 top-3 text-sm text-muted">Guide</p>
+        <p class="absolute left-4 top-3 text-sm text-muted" :class="phase === 'playing' && 'max-md:sr-only'">Guide</p>
       </div>
     </div>
 
@@ -372,9 +372,9 @@ onUnmounted(() => {
           />
         </div>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-          <button type="button" class="btn-pain" title="Shortcut: P" aria-keyshortcuts="P" @click="finishPose('painful')">Too painful, skip pose</button>
-          <button type="button" class="btn border border-line text-fg hover:border-muted" title="Shortcut: N" aria-keyshortcuts="N" @click="finishPose('skipped')">Next</button>
-          <button type="button" class="btn-quiet px-0" @click="endEarly">End and review</button>
+          <button type="button" class="btn-pain max-md:min-h-14 max-md:flex-[2] max-md:whitespace-nowrap max-md:px-3" title="Shortcut: P" aria-keyshortcuts="P" @click="finishPose('painful')">Too painful, skip pose</button>
+          <button type="button" class="btn border border-line text-fg hover:border-muted max-md:min-h-14 max-md:flex-1" title="Shortcut: N" aria-keyshortcuts="N" @click="finishPose('skipped')">Next</button>
+          <button type="button" class="btn-quiet px-0 max-md:w-full" @click="endEarly">End and review</button>
         </div>
         <p class="text-xs text-muted">If the camera misreads a pose, you can correct it before saving.</p>
       </div>
@@ -406,7 +406,7 @@ onUnmounted(() => {
               type="button"
               role="radio"
               :aria-checked="r.status === k"
-              class="rounded-full border px-2.5 py-1 text-xs transition-colors"
+              class="min-h-11 rounded-full border px-3.5 text-sm transition-colors"
               :class="r.status === k ? (k === 'painful' ? 'border-clay bg-clay/15 text-clay' : 'border-sage bg-sage/20 text-fg') : 'border-line text-muted hover:text-fg'"
               @click="r.status = k"
             >
@@ -426,7 +426,7 @@ onUnmounted(() => {
       </div>
       <p v-if="!otherTested" class="text-sm text-muted">
         Your {{ otherHand }} hand hasn't been tested yet.
-        <button type="button" class="font-semibold text-sage underline underline-offset-2" :disabled="painStop" @click="testOtherHand(true)">Save and test {{ otherHand }} hand</button>
+        <button type="button" class="link" :disabled="painStop" @click="testOtherHand(true)">Save and test {{ otherHand }} hand</button>
       </p>
     </div>
 

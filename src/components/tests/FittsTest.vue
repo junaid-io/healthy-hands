@@ -119,7 +119,8 @@ function onDown(e: PointerEvent) {
   dot.value = spawn();
 }
 
-watch(() => props.active, reset);
+// After the DOM updates: the stage changes size when a run starts.
+watch(() => props.active, reset, { flush: 'post' });
 let ro: ResizeObserver | null = null;
 onMounted(() => {
   ro = new ResizeObserver(measure);

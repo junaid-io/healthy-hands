@@ -9,7 +9,13 @@
     --line: 54 48 42;     /* #36302a */
     --fg: 242 235 226;    /* #f2ebe2 */
     --muted: 168 157 146; /* #a89d92 */
-    --sage: 107 161 146;  /* #6ba192 action */
+    --sage: 140 199 181;  /* #8cc7b5 action */
+    --panel: 29 58 51;    /* #1d3a33 progress and pain-map panels */
+    --panel-mid: 74 125 111;
+    --panel-fg: 201 221 214;
+    --heat-1: 185 199 154; /* survey answers, mild to severe; the ends are sage and clay */
+    --heat-2: 224 192 124;
+    --heat-3: 233 168 120;
     --clay: 223 134 108;  /* #df866c pain / warning */
     --hand-r: 79 176 147;   /* chart series, validated for CVD on --ink */
     --hand-l: 189 138 56;
@@ -21,8 +27,14 @@
     --line: 214 207 197;
     --fg: 33 29 25;
     --muted: 105 96 87;
-    --sage: 63 117 103;
-    --clay: 184 88 60;
+    --sage: 47 101 88;
+    --panel: 217 231 225;
+    --panel-mid: 142 184 172;
+    --panel-fg: 62 84 77;
+    --heat-1: 91 102 45;
+    --heat-2: 138 94 16;
+    --heat-3: 160 82 38;
+    --clay: 168 73 46;
     --hand-r: 34 137 108;
     --hand-l: 179 122 31;
     color-scheme: light;
@@ -31,7 +43,7 @@
   body { @apply font-sans text-[15px] leading-relaxed; }
   h1, h2, h3 { @apply font-semibold leading-tight tracking-tight; }
   :focus-visible { @apply outline outline-2 outline-offset-2 outline-sage; }
-  input[type='range'] { @apply w-full accent-sage; }
+  input[type='range'] { @apply h-11 w-full cursor-pointer accent-sage; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 1ms !important;
@@ -43,29 +55,40 @@
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-semibold
       transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-primary { @apply btn bg-sage text-ink hover:bg-sage/90; }
   .btn-quiet { @apply btn text-muted hover:text-fg; }
   .btn-pain { @apply btn border border-clay/60 text-clay hover:bg-clay/10; }
 
+  .btn-lg { @apply min-h-14 px-8 text-lg; }
+
   /* Segmented choice: plain text, active item gets the sage underline */
   .seg { @apply inline-flex gap-4 text-sm; }
-  .seg > button { @apply border-b-2 border-transparent pb-1 text-muted transition-colors hover:text-fg; }
+  .seg > button { @apply min-h-11 border-b-2 border-transparent pb-1 text-muted transition-colors hover:text-fg; }
   .seg > button[aria-pressed='true'],
   .seg > button[aria-checked='true'] { @apply border-sage text-fg; }
 
   /* Pill group: a bordered set of mutually exclusive choices, the chosen one filled */
   .pill-group { @apply inline-flex rounded-full border border-line p-1; }
   .pill-group > button {
-    @apply inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-sm font-semibold text-muted transition-colors hover:text-fg;
+    @apply inline-flex items-center min-h-11 gap-2 rounded-full px-4 text-sm font-semibold text-muted transition-colors hover:text-fg;
   }
   .pill-group > button[aria-checked='true'] { @apply bg-sage text-ink hover:text-ink; }
 
-  .chip { @apply rounded-full border border-line px-3 py-1 text-sm text-muted transition-colors hover:text-fg; }
+  .chip { @apply min-h-11 rounded-full border border-line px-4 text-sm text-muted transition-colors hover:text-fg; }
   .chip[aria-pressed='true'],
   .chip[aria-checked='true'] { @apply border-sage bg-sage/15 text-fg; }
+
+  /* Text action inside a sentence, with a finger-sized tap area */
+  .link { @apply inline-flex min-h-11 items-center font-semibold text-sage underline underline-offset-2; }
+
+  /* Green panel: a rounded block, edge to edge on phones */
+  .panel { @apply bg-panel max-md:-mx-5 md:rounded-3xl; }
+
+  /* While a test runs on a phone it takes over the screen */
+  .phone-full { @apply max-md:fixed max-md:inset-0 max-md:!m-0 max-md:z-40 max-md:flex max-md:flex-col max-md:overflow-y-auto max-md:bg-ink max-md:p-4; }
 
   .stage { @apply relative overflow-hidden rounded-2xl bg-raised; }
   .num { font-variant-numeric: tabular-nums; }

@@ -2,6 +2,7 @@
 import { computed, ref, watch, type Component } from 'vue';
 import { app, painStop } from '../state';
 import { db, newSessionId, type TestType } from '../engine/storage';
+import { RUNS_PER_SET } from '../engine/progress';
 
 export interface RunResult {
   score: number;
@@ -10,8 +11,8 @@ export interface RunResult {
   summary: string;
 }
 
-const props = defineProps<{ test: Component; testType: TestType; setting: number; runs?: number }>();
-const total = computed(() => props.runs ?? 3);
+const props = defineProps<{ test: Component; testType: TestType; title: string; setting: number; runs?: number }>();
+const total = computed(() => props.runs ?? RUNS_PER_SET);
 
 const sessionId = ref(newSessionId());
 const scores = ref<number[]>([]);
@@ -82,20 +83,25 @@ watch(painStop, (stop) => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-4" :class="running && 'phone-full'">
+    <p v-if="running" class="font-semibold md:hidden">{{ title }}, {{ app.hand }} hand. Run {{ scores.length + 1 }} of {{ total }}</p>
     <component
       :is="test"
       :active="running"
       :setting="setting"
+      :class="running ? 'max-md:!h-auto max-md:min-h-[240px] max-md:flex-1' : '!h-36'"
       @result="onResult"
       @cancel="onCancel"
     />
 
     <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <button v-if="running" type="button" class="btn-pain" @click="tooPainful">Too painful, stop</button>
-      <button v-else type="button" class="btn-primary" :disabled="painStop" @click="start">
-        {{ done ? 'Start a new set' : `Start run ${scores.length + 1} of ${total}` }}
-      </button>
+      <button v-if="running" type="button" class="btn-pain btn-lg max-md:w-full" @click="tooPainful">Too painful, stop</button>
+      <template v-else>
+        <button v-if="done" type="button" class="btn-primary btn-lg max-sm:w-full" @click="app.testTab = null">Back to all tests</button>
+        <button type="button" :class="done ? 'btn-quiet px-0' : 'btn-primary btn-lg max-sm:w-full'" :disabled="painStop" @click="start">
+          {{ done ? 'Start a new set' : `Start run ${scores.length + 1} of ${total}` }}
+        </button>
+      </template>
 
       <ol class="flex items-center gap-1.5" :aria-label="`${scores.length} of ${total} runs done`">
         <li
@@ -116,7 +122,7 @@ watch(painStop, (stop) => {
     </div>
     <p v-if="done && !otherTested" class="text-sm text-muted">
       Your {{ otherHand }} hand hasn't been tested yet.
-      <button type="button" class="font-semibold text-sage underline underline-offset-2" @click="app.hand = otherHand">Test {{ otherHand }} hand</button>
+      <button type="button" class="link" @click="app.hand = otherHand">Test {{ otherHand }} hand</button>
     </p>
     <p v-if="notice" class="text-sm text-clay" role="status">{{ notice }}</p>
   </div>

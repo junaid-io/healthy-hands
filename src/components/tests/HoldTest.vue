@@ -106,7 +106,8 @@ watch(
     }
     elapsed.value = 0;
     measure();
-  }
+  },
+  { flush: 'post' } // the stage changes size when a run starts
 );
 let ro: ResizeObserver | null = null;
 onMounted(() => {

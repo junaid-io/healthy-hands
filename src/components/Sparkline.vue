@@ -21,7 +21,7 @@ const shown = computed(() => (hover.value == null ? null : coords.value[hover.va
 
 <template>
   <span class="relative inline-block align-middle">
-    <svg :width="W" :height="H" :class="color === 'hand-r' ? 'text-hand-r' : 'text-hand-l'" role="img" :aria-label="`${label}: ${points.map((p) => p.v).join(', ')}`">
+    <svg :width="W" :height="H" :viewBox="`0 0 ${W} ${H}`" class="max-sm:w-14" :class="color === 'hand-r' ? 'text-hand-r' : 'text-hand-l'" role="img" :aria-label="`${label}: ${points.map((p) => p.v).join(', ')}`">
       <path :d="path" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
       <circle v-if="coords.length" :cx="coords.at(-1)!.x" :cy="coords.at(-1)!.y" r="3" fill="currentColor" />
       <rect

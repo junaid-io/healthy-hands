@@ -7,10 +7,10 @@ defineEmits<{ doIt: [] }>();
 
 <template>
   <section class="grid gap-x-10 gap-y-3 py-5 md:grid-cols-[200px_1fr]">
-    <label class="flex items-start gap-3" :class="available ? 'cursor-pointer' : 'cursor-not-allowed text-muted'">
+    <label class="flex min-h-11 items-start gap-3 max-md:items-center" :class="available ? 'cursor-pointer' : 'cursor-not-allowed text-muted'">
       <input
         type="checkbox"
-        class="mt-1 h-4 w-4 accent-sage"
+        class="h-5 w-5 shrink-0 accent-sage md:mt-0.5"
         :checked="available && on"
         :disabled="!available"
         @change="on = ($event.target as HTMLInputElement).checked"
@@ -22,7 +22,7 @@ defineEmits<{ doIt: [] }>();
     </div>
     <div v-else class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
       <span>{{ todo ?? 'Not done yet.' }}</span>
-      <button type="button" class="font-semibold text-sage underline underline-offset-2" @click="$emit('doIt')">Do it now</button>
+      <button type="button" class="link" @click="$emit('doIt')">Do it now</button>
     </div>
   </section>
 </template>

@@ -225,7 +225,7 @@ export function drawGuideHand(ctx: CanvasRenderingContext2D, pts: Pt[], w: numbe
   if (thumbInFront) capsule(thumb.chain, thumb.width);
 }
 
-function convexHull(pts: { x: number; y: number }[]) {
+export function convexHull(pts: { x: number; y: number }[]) {
   const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
   const cross = (o: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) =>
     (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);

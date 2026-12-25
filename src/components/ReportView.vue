@@ -30,9 +30,10 @@ const has = computed(() => ({ ...m.value.has, findings: runs.value.length + logs
 /** The picker starts at today; today itself (or a cleared field) means "not set". */
 const setDob = (v: string) => (report.patient.dob = !v || v === today ? '' : v);
 const go = (view: 'tests' | 'checkin', tab?: TestTab, hand?: 'right' | 'left') => {
-  if (tab) app.testTab = tab;
+  app.testTab = tab ?? null;
   if (hand) app.hand = hand;
   app.view = view;
+  window.scrollTo(0, 0);
 };
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
@@ -94,7 +95,7 @@ const closeMenu = () => menu.value && (menu.value.open = false);
   <div v-if="loaded" class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h2 class="text-3xl">Report</h2>
+        <h1 class="text-3xl">Report</h1>
         <p class="hint mt-1">A short summary for your clinician. Untick anything you want to leave out of the PDF.</p>
       </div>
       <div class="flex items-center gap-4">
@@ -102,9 +103,9 @@ const closeMenu = () => menu.value && (menu.value.open = false);
         <details ref="menu" class="relative">
           <summary class="btn-quiet cursor-pointer list-none px-0">More</summary>
           <div class="absolute right-0 z-20 mt-2 flex w-56 flex-col rounded-xl border border-line bg-raised p-1.5 text-sm shadow-lg">
-            <button type="button" class="rounded-lg px-3 py-2 text-left hover:bg-line/60" @click="exportFhir(); closeMenu()">Download FHIR record</button>
-            <button type="button" class="rounded-lg px-3 py-2 text-left hover:bg-line/60" @click="exportAll(); closeMenu()">Download all data</button>
-            <button type="button" class="rounded-lg px-3 py-2 text-left text-clay hover:bg-line/60" @click="clearAll(); closeMenu()">Delete all data</button>
+            <button type="button" class="min-h-11 rounded-lg px-3 text-left hover:bg-line/60" @click="exportFhir(); closeMenu()">Download FHIR record</button>
+            <button type="button" class="min-h-11 rounded-lg px-3 text-left hover:bg-line/60" @click="exportAll(); closeMenu()">Download all data</button>
+            <button type="button" class="min-h-11 rounded-lg px-3 text-left text-clay hover:bg-line/60" @click="clearAll(); closeMenu()">Delete all data</button>
           </div>
         </details>
       </div>
@@ -116,7 +117,7 @@ const closeMenu = () => menu.value && (menu.value.open = false);
         <div class="flex flex-wrap gap-x-6 gap-y-3">
           <label class="flex items-center gap-2 text-sm text-muted">
             Name
-            <input v-model="report.patient.name" type="text" autocomplete="name" class="w-56 rounded-md border border-line bg-transparent px-2 py-1 text-fg" />
+            <input v-model="report.patient.name" type="text" autocomplete="name" class="min-h-11 w-56 rounded-md border border-line bg-transparent px-3 text-base text-fg" />
           </label>
           <label class="flex items-center gap-2 text-sm text-muted">
             Date of birth
@@ -125,7 +126,7 @@ const closeMenu = () => menu.value && (menu.value.open = false);
               :value="report.patient.dob || today"
               :max="today"
               min="1900-01-01"
-              class="rounded-md border border-line bg-transparent px-2 py-1"
+              class="min-h-11 rounded-md border border-line bg-transparent px-3 text-base"
               :class="report.patient.dob ? 'text-fg' : 'text-muted'"
               @change="setDob(($event.target as HTMLInputElement).value)"
             />
@@ -156,11 +157,11 @@ const closeMenu = () => menu.value && (menu.value.open = false);
             <tr v-for="t in m.functionRows" :key="t.id" class="border-t border-line">
               <td class="py-2 pr-3">{{ t.name }}</td>
               <td class="py-2 pr-3">
-                <span class="num inline-block w-7 font-semibold">{{ t.rv ?? '—' }}</span>
+                <span class="num inline-block w-7 font-semibold max-sm:block">{{ t.rv ?? '—' }}</span>
                 <Sparkline v-if="t.r.length > 1" :points="t.r" color="hand-r" :label="`${t.name} right`" />
               </td>
               <td class="py-2 pr-3">
-                <span class="num inline-block w-7 font-semibold">{{ t.lv ?? '—' }}</span>
+                <span class="num inline-block w-7 font-semibold max-sm:block">{{ t.lv ?? '—' }}</span>
                 <Sparkline v-if="t.l.length > 1" :points="t.l" color="hand-l" :label="`${t.name} left`" />
               </td>
               <td class="num py-2" :class="t.asym != null && t.asym >= 20 ? 'text-clay' : 'text-muted'">
@@ -172,7 +173,7 @@ const closeMenu = () => menu.value && (menu.value.open = false);
         <p class="hint mt-2">Scores out of 100 from the latest set. Hover a trend line for earlier sets.</p>
         <p v-for="u in m.untested" :key="u.hand" class="mt-2 text-sm text-muted">
           {{ u.hand === 'left' ? 'Left' : 'Right' }} hand not tested yet for {{ list(u.tests.map((t) => t.name)) }}.
-          <button type="button" class="font-semibold text-sage underline underline-offset-2" @click="go('tests', u.tests[0].id as TestTab, u.hand)">Test {{ u.hand }} hand</button>
+          <button type="button" class="link" @click="go('tests', u.tests[0].id as TestTab, u.hand)">Test {{ u.hand }} hand</button>
         </p>
       </ReportSection>
 
@@ -194,7 +195,7 @@ const closeMenu = () => menu.value && (menu.value.open = false);
           <p class="hint">Solid hand: the best position reached. Faint outline: the goal pose.</p>
           <p v-if="m.romHands.length === 1" class="text-sm text-muted">
             {{ m.romHands[0] === 'right' ? 'Left' : 'Right' }} hand not tested yet.
-            <button type="button" class="font-semibold text-sage underline underline-offset-2" @click="go('tests', 'mirror', m.romHands[0] === 'right' ? 'left' : 'right')">
+            <button type="button" class="link" @click="go('tests', 'mirror', m.romHands[0] === 'right' ? 'left' : 'right')">
               Test {{ m.romHands[0] === 'right' ? 'left' : 'right' }} hand
             </button>
           </p>

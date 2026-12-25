@@ -27,7 +27,8 @@ function save(key: string, value: unknown) {
 
 export const app = reactive({
   view: 'tests' as View,
-  testTab: 'mirror' as TestTab,
+  /** The open test, or null for the Tests overview. */
+  testTab: null as TestTab | null,
   hand: load<HandSide>('hand', 'right'),
   device: load<Device>('device', matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'),
   pain: 0,

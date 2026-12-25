@@ -18,6 +18,7 @@
 ## Features
 
 - **Range of motion (webcam).** MediaPipe's 21-landmark hand tracking runs on your device. Copy nine guided poses: open spread, five tendon glides, thumb to fingertips, wrist up and down. Poses complete automatically once held for about a second; tracking is smoothed and tolerant of webcam noise. Each pose has "Too painful, skip pose" and "Next", and any result can be corrected before saving. Your best position per pose is saved and shown as a small drawing over the goal pose, on the review screen, in the report and in the PDF.
+- **Two hands, five checks.** The Tests page draws both hands, and each finger fills in as you finish a check that day, so it is clear what is done and what comes next.
 - **Motor tests, three-run baselines.** Control is an aim trainer: dots spawn at random spots and sizes, and each hit is scored as an ISO 9241-9 Fitts trial. Finger endurance measures tap rate and slow-down. Steadiness has you follow a small, slowly drifting circle, measuring drift and tremor. Every press gets instant feedback, and releasing early never counts against you.
 - **Pain-aware throughout.** One discomfort slider; at 7/10 every test and the camera game pause.
 - **Check-in.** One page: tap-to-mark pain map, symptoms, triggers and a brief 8-question survey (adapted from QuickDASH and BCTQ, unscored).
@@ -50,11 +51,14 @@ Without `fetch-model` the hand model loads once from Google's model storage and 
 
 ```
 src/
-  App.vue                 header, discomfort strip, views, footer
+  App.vue                 header, menu (bottom bar on phones), views, footer
   state.ts                shared state: view, hand, device, discomfort, theme
   style.css               colour tokens (dark and light) and the few shared classes
   components/
-    TestsView.vue         test tabs and settings
+    TestsHome.vue         both hands, today's progress, what to do next
+    HandProgress.vue      the hand drawing, one finger per check
+    TestsView.vue         one open test and its settings
+    DiscomfortSlider.vue  discomfort level and the pause message
     BaselineRunner.vue    three-run sets, saving, pain stop
     tests/                FittsTest, TapTest, HoldTest, MirrorGame
     CheckinView.vue       symptoms + brief survey, one page
@@ -65,6 +69,7 @@ src/
     guideHand.ts          procedural 3D guide hand (also drives the tests)
     handTracker.ts        MediaPipe loader
     metrics.ts            Fitts, tap, hold, asymmetry, drift
+    progress.ts           which checks are done today, and the next one
     checkinSurvey.ts      the 8 survey questions
     reportData.ts         report model shared by screen and PDF
     reportPdf.ts          PDF summary (jsPDF, loaded on demand)
