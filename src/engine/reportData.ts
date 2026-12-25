@@ -79,6 +79,7 @@ export function buildReport(runs: MotorRunRecord[], logs: PainLogRecord[], now =
     noticed: listCounts(ranked(count('symptoms'))),
     worseWith: listCounts(ranked(count('triggers'))),
     survey: lastSurvey ? { date: lastSurvey.createdAt, notable: notableAnswers(lastSurvey.survey!) } : null,
+    wokenOften: (lastSurvey?.survey?.night ?? 0) >= 3,
     notes: recent.filter((l) => l.note).slice(-2).map((l) => ({ date: l.createdAt, text: l.note! })),
   };
   const regionCounts = { right: count('regions', 'right'), left: count('regions', 'left') };
@@ -97,7 +98,7 @@ export function buildReport(runs: MotorRunRecord[], logs: PainLogRecord[], now =
     const n = recent.filter((l) => l.painLevel >= 7).length;
     findings.push(`Discomfort 7/10 or higher on ${n} ${n === 1 ? 'day' : 'days'} in the last 30 days.`);
   }
-  if (lastSurvey?.survey && (lastSurvey.survey.night ?? 0) >= 3) findings.push('Woken at night by hand symptoms most nights.');
+  if (symptoms.wokenOften) findings.push('Woken at night by hand symptoms most nights.');
 
   /** Pointer tests with at least one result; range of motion has its own section. */
   const functionRows = tests.filter((t) => t.id !== 'mirror' && (t.rv != null || t.lv != null));
@@ -129,6 +130,42 @@ export function buildReport(runs: MotorRunRecord[], logs: PainLogRecord[], now =
 }
 
 export type ReportModel = ReturnType<typeof buildReport>;
+
+/**
+ * The findings in everyday words for the on-screen report: one headline and short
+ * sentences behind it. The PDF keeps the exact figures for the clinician.
+ */
+export function plainSummary(m: ReportModel): { title: string; lines: string[] } {
+  const other = (h: HandSide) => (h === 'left' ? 'right' : 'left');
+  const items: { title: string; line: string }[] = [];
+  const gaps = m.tests.filter((t) => t.asym != null && t.asym >= ASYM_FLAG && t.lower).sort((a, b) => b.asym! - a.asym!);
+  for (const t of gaps) {
+    const low = t.lower!;
+    const drop = t.drift[low].status === 'drop' ? ', and lower than its own usual' : '';
+    items.push({ title: `Your ${low} hand is behind on ${t.name}`, line: `On ${t.name}, your ${low} hand scored ${t.asym}% lower than your ${other(low)}${drop}.` });
+  }
+  for (const t of m.tests)
+    for (const h of HANDS) {
+      if (t.drift[h].status !== 'drop' || (gaps.includes(t) && t.lower === h)) continue;
+      items.push({ title: `Your ${h} hand is below its usual on ${t.name}`, line: `On ${t.name}, your ${h} hand scored lower than its own usual.` });
+    }
+  for (const h of HANDS) {
+    const painful = m.rom[h]?.poses.filter((p) => p?.status === 'painful').map((p) => p!.name.toLowerCase()) ?? [];
+    if (!painful.length) continue;
+    const what = painful.length > 2 ? `${painful.length} of 9 poses were` : `${painful.join(' and ')} ${painful.length > 1 ? 'were' : 'was'}`;
+    items.push({ title: `${painful.length > 1 ? 'Some poses' : 'One pose'} hurt your ${h} hand`, line: `${cap(what)} too painful with your ${h} hand.` });
+  }
+  if (m.symptoms.maxPain != null && m.symptoms.maxPain >= 7)
+    items.push({ title: 'Your discomfort has been high', line: `Discomfort reached ${m.symptoms.maxPain} out of 10 in the last 30 days.` });
+  if (m.symptoms.wokenOften) items.push({ title: 'Your symptoms are waking you', line: 'Hand symptoms woke you most nights.' });
+
+  if (items.length) return { title: items[0].title, lines: items.map((i) => i.line) };
+  if (m.tests.some((t) => t.asym != null))
+    return { title: 'Your hands are scoring about the same', lines: [`No gap of ${ASYM_FLAG}% or more between your hands, and no drop from your usual scores.`] };
+  if (m.has.tests || m.has.rom) return { title: 'One hand tested so far', lines: ['Test your other hand to see how the two compare.'] };
+  if (m.has.symptoms) return { title: 'Your check-ins are saved', lines: ['Do a test with each hand to add scores to your report.'] };
+  return { title: 'Your report starts with a test', lines: ['Scores, poses and check-ins appear here as you finish them.'] };
+}
 
 const TEST_NOTES: Record<string, string> = {
   fitts: 'Control: speed and accuracy reaching targets.',

@@ -22,10 +22,14 @@
 - **Motor tests, three-run baselines.** Control is an aim trainer: dots spawn at random spots and sizes, and each hit is scored as an ISO 9241-9 Fitts trial. Finger endurance measures tap rate and slow-down. Steadiness has you follow a small, slowly drifting circle, measuring drift and tremor. Every press gets instant feedback, and releasing early never counts against you.
 - **Pain-aware throughout.** One discomfort slider; at 7/10 every test and the camera game pause.
 - **Check-in.** One page: tap-to-mark pain map, symptoms, triggers and a brief 8-question survey (adapted from QuickDASH and BCTQ, unscored).
-- **Report.** Pick which sections to include; anything not done yet is greyed out with a shortcut to do it. One click saves a one-page PDF for a primary care provider: key findings, right vs left scores, range-of-motion drawings (what you reached vs the goal), symptoms, a pain map and lines for questions. FHIR R4 export too.
+- **Report.** Opens with the main finding in plain words and both hands' scores side by side. Pick which sections go in the PDF; anything not done yet has a shortcut to do it. One click saves a one-page PDF for a primary care provider: key findings, right vs left scores, range-of-motion drawings (what you reached vs the goal), symptoms, a pain map and lines for questions. FHIR R4 export too.
 - **Breathe.** Six pacers (Box, 4-7-8, Coherent, Physiological sigh, Wim Hof, Tibetan fire breath) with full-screen mode, and 32 ambient sounds synthesized live with the Web Audio API.
 
 ## Screenshots
+
+| Tests | Check-in |
+| :---: | :---: |
+| ![Tests](docs/screenshots/05-tests.png) | ![Check-in](docs/screenshots/06-check-in.png) |
 
 | Range of motion | Check your results |
 | :---: | :---: |
@@ -62,7 +66,7 @@ src/
     BaselineRunner.vue    three-run sets, saving, pain stop
     tests/                FittsTest, TapTest, HoldTest, MirrorGame
     CheckinView.vue       symptoms + brief survey, one page
-    ReportView.vue        report with section chooser
+    ReportView.vue        plain-language report and PDF sections
     BreatheView.vue       pacers and sound mixer
   engine/
     handPose.ts           landmark features, the nine poses, scoring

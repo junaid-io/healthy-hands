@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { app, report } from '../state';
 import { db, type MotorRunRecord, type PainLogRecord } from '../engine/storage';
 import { buildFhirR4Bundle } from '../engine/fhir';
-import { HANDS, buildReport, fmtDate, symptomLines } from '../engine/reportData';
+import { ASYM_FLAG, buildReport, fmtDate, plainSummary, symptomLines } from '../engine/reportData';
 import type { TestTab } from '../state';
+import type { SectionId } from '../engine/reportPdf';
 import HandMap from './HandMap.vue';
 import Sparkline from './Sparkline.vue';
 import PoseThumb from './PoseThumb.vue';
-import ReportSection from './ReportSection.vue';
 
 const runs = ref<MotorRunRecord[]>([]);
 const logs = ref<PainLogRecord[]>([]);
@@ -35,7 +35,6 @@ const go = (view: 'tests' | 'checkin', tab?: TestTab, hand?: 'right' | 'left') =
   app.view = view;
   window.scrollTo(0, 0);
 };
-const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /* ---------------- PDF and exports ---------------- */
 
@@ -87,139 +86,191 @@ async function clearAll() {
   await Promise.all([db.motorRuns.clear(), db.painLogs.clear()]);
   await load();
 }
-const menu = ref<HTMLDetailsElement>();
-const closeMenu = () => menu.value && (menu.value.open = false);
+
+/* ---------------- what the page shows ---------------- */
+
+const SIDES = ['left', 'right'] as const;
+const allLines = ref(false);
+const summary = computed(() => plainSummary(m.value));
+const score = (t: { lv: number | null; rv: number | null }, h: 'left' | 'right') => (h === 'left' ? t.lv : t.rv);
+const flagged = (t: { asym: number | null; lower: string | null }, h: string) => t.asym != null && t.asym >= ASYM_FLAG && t.lower === h;
+/** Every test with a score, so the headline always has its bar beside it. */
+const bars = computed(() => m.value.tests.filter((t) => t.lv != null || t.rv != null));
+const trends = computed(() => m.value.tests.filter((t) => t.l.length > 1 || t.r.length > 1));
+
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+/** A hand that reached every pose is one line until its drawings are asked for. */
+const opened = reactive({ left: false, right: false });
+const romRows = computed(() =>
+  SIDES.filter((h) => m.value.rom[h]).map((h) => {
+    const session = m.value.rom[h]!;
+    const reached = session.poses.filter((p) => p?.status === 'matched').length;
+    return { hand: h, session, all: reached === m.value.poses.length, title: `${WORDS[reached]} of nine poses reached on the ${h}` };
+  })
+);
+const mapHands = computed(() => SIDES.filter((h) => Object.keys(m.value.regionCounts[h]).length));
+
+const sections = computed((): { id: SectionId; name: string; ready: boolean; todo?: () => void }[] => [
+  { id: 'patient', name: 'Name and birth date', ready: true },
+  { id: 'findings', name: 'Key findings', ready: has.value.findings, todo: () => go('tests') },
+  { id: 'tests', name: 'Hand scores', ready: has.value.tests, todo: () => go('tests', 'fitts') },
+  { id: 'rom', name: 'Range of motion', ready: has.value.rom, todo: () => go('tests', 'mirror') },
+  { id: 'symptoms', name: 'Symptoms', ready: has.value.symptoms, todo: () => go('checkin') },
+  { id: 'painMap', name: 'Pain map', ready: has.value.painMap, todo: () => go('checkin') },
+  { id: 'questions', name: 'Lines for questions', ready: true },
+]);
+const takeAway = ref<HTMLElement>();
 </script>
 
 <template>
-  <div v-if="loaded" class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
+  <div v-if="loaded" class="space-y-9">
+    <section class="panel grid items-center gap-x-12 gap-y-7 px-5 py-7 md:px-8 md:py-9" :class="bars.length ? 'lg:grid-cols-[2fr_3fr]' : ''" aria-label="Summary">
       <div>
-        <h1 class="text-3xl">Report</h1>
-        <p class="hint mt-1">A short summary for your clinician. Untick anything you want to leave out of the PDF.</p>
+        <h1 class="text-balance text-3xl font-bold md:text-4xl">{{ summary.title }}</h1>
+        <p class="mt-3 max-w-prose text-panel-fg">{{ (allLines ? summary.lines : summary.lines.slice(0, 2)).join(' ') }}</p>
+        <button v-if="summary.lines.length > 2" type="button" class="link mr-6 mt-1" :aria-expanded="allLines" @click="allLines = !allLines">
+          {{ allLines ? 'Show less' : `Show ${summary.lines.length - 2} more` }}
+        </button>
+        <button v-if="has.findings" type="button" class="link mt-1 lg:hidden" @click="takeAway?.scrollIntoView({ block: 'start' })">Save a PDF for your doctor</button>
+        <button v-else type="button" class="btn-primary btn-lg mt-5" @click="go('tests')">Go to tests</button>
       </div>
-      <div class="flex items-center gap-4">
-        <button type="button" class="btn-primary" :disabled="saving" @click="savePdf">{{ saving ? 'Saving…' : 'Save as PDF' }}</button>
-        <details ref="menu" class="relative">
-          <summary class="btn-quiet cursor-pointer list-none px-0">More</summary>
-          <div class="absolute right-0 z-20 mt-2 flex w-56 flex-col rounded-xl border border-line bg-raised p-1.5 text-sm shadow-lg">
-            <button type="button" class="min-h-11 rounded-lg px-3 text-left hover:bg-line/60" @click="exportFhir(); closeMenu()">Download FHIR record</button>
-            <button type="button" class="min-h-11 rounded-lg px-3 text-left hover:bg-line/60" @click="exportAll(); closeMenu()">Download all data</button>
-            <button type="button" class="min-h-11 rounded-lg px-3 text-left text-clay hover:bg-line/60" @click="clearAll(); closeMenu()">Delete all data</button>
-          </div>
-        </details>
-      </div>
-    </div>
-    <p v-if="pdfError" class="text-sm text-clay" role="alert">{{ pdfError }}</p>
 
-    <div class="divide-y divide-line border-y border-line">
-      <ReportSection v-model="report.include.patient" title="Name and birth date" available>
-        <div class="flex flex-wrap gap-x-6 gap-y-3">
-          <label class="flex items-center gap-2 text-sm text-muted">
+      <!-- Scores mirrored around the test name, so the shorter side is the weaker hand -->
+      <table v-if="bars.length" class="w-full table-fixed">
+        <caption class="caption-bottom pt-2 text-center text-sm text-panel-fg">Scores out of 100 from the latest set</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="pb-1 text-right font-semibold">Left hand</th>
+            <th class="w-24 sm:w-28"><span class="sr-only">Test</span></th>
+            <th scope="col" class="pb-1 text-left font-semibold">Right hand</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in bars" :key="t.id">
+            <template v-for="h in SIDES" :key="h">
+              <th v-if="h === 'right'" scope="row" class="px-1 text-center text-sm font-semibold">{{ t.name }}</th>
+              <td class="py-1.5">
+                <div
+                  v-if="score(t, h) != null"
+                  class="num flex h-10 min-w-11 items-center text-lg font-bold text-ink"
+                  :class="[flagged(t, h) ? 'bg-clay' : 'bg-sage', h === 'left' ? 'ml-auto rounded-l-full rounded-r pl-3.5' : 'justify-end rounded-l rounded-r-full pr-3.5']"
+                  :style="{ width: `${score(t, h)}%` }"
+                >
+                  {{ score(t, h) }}
+                </div>
+                <div v-else :class="h === 'left' && 'text-right'">
+                  <button type="button" class="link text-sm" :aria-label="`Test ${t.name}, ${h} hand`" @click="go('tests', t.id as TestTab, h)">Test {{ h }}</button>
+                </div>
+              </td>
+            </template>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="grid gap-x-14 gap-y-10 lg:grid-cols-[1fr_280px]">
+      <div class="min-w-0 space-y-9">
+        <section v-if="trends.length" aria-labelledby="r-trend">
+          <h2 id="r-trend" class="text-2xl">Over time</h2>
+          <table class="mt-3 w-full max-w-lg text-sm">
+            <thead class="text-left text-muted">
+              <tr>
+                <th class="pb-1.5 font-normal"><span class="sr-only">Test</span></th>
+                <th v-for="h in SIDES" :key="h" class="pb-1.5 font-normal" scope="col">
+                  <span class="mr-1.5 inline-block h-2 w-2 rounded-full" :class="h === 'left' ? 'bg-hand-l' : 'bg-hand-r'" />{{ h === 'left' ? 'Left' : 'Right' }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in trends" :key="t.id" class="border-t border-line">
+                <th scope="row" class="py-2.5 pr-3 text-left font-semibold">{{ t.name }}</th>
+                <td v-for="h in SIDES" :key="h" class="py-2.5 pr-3">
+                  <Sparkline v-if="(h === 'left' ? t.l : t.r).length > 1" :points="h === 'left' ? t.l : t.r" :color="h === 'left' ? 'hand-l' : 'hand-r'" :label="`${t.name} ${h}`" />
+                  <span v-else class="text-muted">One set so far</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section aria-labelledby="r-rom">
+          <h2 v-if="!romRows.length" id="r-rom" class="text-2xl">Range of motion</h2>
+          <p v-if="!romRows.length" class="mt-1 text-muted">Not done yet. <button type="button" class="link" @click="go('tests', 'mirror')">Start range of motion</button></p>
+          <div v-for="(r, i) in romRows" :key="r.hand" :class="i ? 'mt-6' : ''">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+              <h2 :id="i ? undefined : 'r-rom'" class="text-2xl">{{ r.all ? `All nine poses reached on the ${r.hand}` : r.title }}</h2>
+              <span class="text-sm text-muted">{{ fmtDate(r.session.date) }}</span>
+            </div>
+            <button v-if="r.all" type="button" class="link text-sm" :aria-expanded="opened[r.hand]" @click="opened[r.hand] = !opened[r.hand]">
+              {{ opened[r.hand] ? 'Hide poses' : 'Show poses' }}
+            </button>
+            <div v-if="!r.all || opened[r.hand]" class="mt-3 grid grid-cols-5 gap-x-2 gap-y-3 sm:grid-cols-9">
+              <PoseThumb v-for="(p, k) in m.poses" :key="p.id" :pose="p" :side="r.hand" :result="r.session.poses[k]" :neutral-pitch="r.session.neutralPitch" />
+            </div>
+          </div>
+          <p v-if="romRows.some((r) => !r.all || opened[r.hand])" class="hint mt-3">Solid hand: your best position. Faint outline: the goal.</p>
+          <p v-if="romRows.length === 1" class="mt-1 text-sm text-muted">
+            Your {{ romRows[0].hand === 'left' ? 'right' : 'left' }} hand hasn't done this yet.
+            <button type="button" class="link" @click="go('tests', 'mirror', romRows[0].hand === 'left' ? 'right' : 'left')">Test {{ romRows[0].hand === 'left' ? 'right' : 'left' }} hand</button>
+          </p>
+        </section>
+
+        <section aria-labelledby="r-sym">
+          <h2 id="r-sym" class="text-2xl">Symptoms, last 30 days</h2>
+          <p v-if="!has.symptoms" class="mt-1 text-muted">No check-ins yet. <button type="button" class="link" @click="go('checkin')">Do a check-in</button></p>
+          <div v-else class="mt-4 flex flex-wrap items-start gap-x-8 gap-y-5">
+            <figure v-for="h in mapHands" :key="h" class="w-24">
+              <HandMap :counts="m.regionCounts[h]" :side="h" />
+              <figcaption class="hint mt-1 text-center capitalize">{{ h }}</figcaption>
+            </figure>
+            <div class="min-w-[240px] flex-1 space-y-1.5">
+              <p v-for="line in symptomText" :key="line">{{ line }}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside ref="takeAway" class="scroll-mt-4" aria-labelledby="r-pdf">
+        <h2 id="r-pdf" class="text-2xl">Take it to your doctor</h2>
+        <ul class="mt-2">
+          <li v-for="s in sections" :key="s.id" class="flex min-h-11 items-center justify-between gap-3">
+            <label class="flex min-h-11 flex-1 items-center gap-3" :class="s.ready ? 'cursor-pointer' : 'text-muted'">
+              <input type="checkbox" class="h-5 w-5 shrink-0 accent-sage" :checked="s.ready && report.include[s.id]" :disabled="!s.ready" @change="report.include[s.id] = ($event.target as HTMLInputElement).checked" />
+              {{ s.name }}
+            </label>
+            <button v-if="!s.ready" type="button" class="link text-sm" :aria-label="`${s.name}: do it now`" @click="s.todo?.()">Do it now</button>
+          </li>
+        </ul>
+
+        <div v-if="report.include.patient" class="mt-3 space-y-3">
+          <label class="block text-sm text-muted">
             Name
-            <input v-model="report.patient.name" type="text" autocomplete="name" class="min-h-11 w-56 rounded-md border border-line bg-transparent px-3 text-base text-fg" />
+            <input v-model="report.patient.name" type="text" autocomplete="name" class="mt-1 block min-h-11 w-full rounded-lg border border-line bg-transparent px-3 text-base text-fg" />
           </label>
-          <label class="flex items-center gap-2 text-sm text-muted">
+          <label class="block text-sm text-muted">
             Date of birth
             <input
               type="date"
               :value="report.patient.dob || today"
               :max="today"
               min="1900-01-01"
-              class="min-h-11 rounded-md border border-line bg-transparent px-3 text-base"
+              class="mt-1 block min-h-11 w-full rounded-lg border border-line bg-transparent px-3 text-base"
               :class="report.patient.dob ? 'text-fg' : 'text-muted'"
               @change="setDob(($event.target as HTMLInputElement).value)"
             />
           </label>
+          <p class="hint">Saved only on this device. Leave them as they are to fill in by hand.</p>
         </div>
-        <p class="hint mt-2">Saved only on this device. Left at today's date, the PDF leaves a line to fill in.</p>
-      </ReportSection>
 
-      <ReportSection v-model="report.include.findings" title="Key findings" :available="has.findings" todo="Nothing recorded yet." @do-it="go('tests')">
-        <ul v-if="m.findings.length" class="list-disc space-y-1 pl-5">
-          <li v-for="f in m.findings" :key="f">{{ f }}</li>
-        </ul>
-        <p v-else class="text-muted">No side-to-side difference of 20% or more and no drop from baseline.</p>
-        <p v-if="m.extraFindings" class="hint mt-1">{{ m.extraFindings }} more in the full data export.</p>
-      </ReportSection>
+        <button type="button" class="btn-primary btn-lg mt-5 w-full" :disabled="saving" @click="savePdf">{{ saving ? 'Saving…' : 'Save as PDF' }}</button>
+        <p v-if="pdfError" class="mt-2 text-sm text-clay" role="alert">{{ pdfError }}</p>
 
-      <ReportSection v-model="report.include.tests" title="Hand function" :available="has.tests" @do-it="go('tests', 'fitts')">
-        <table class="w-full max-w-xl text-sm">
-          <thead class="text-left text-muted">
-            <tr>
-              <th class="pb-1.5 font-normal">Test</th>
-              <th class="pb-1.5 font-normal"><span class="mr-1.5 inline-block h-2 w-2 rounded-full bg-hand-r" />Right</th>
-              <th class="pb-1.5 font-normal"><span class="mr-1.5 inline-block h-2 w-2 rounded-full bg-hand-l" />Left</th>
-              <th class="pb-1.5 font-normal">Difference</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in m.functionRows" :key="t.id" class="border-t border-line">
-              <td class="py-2 pr-3">{{ t.name }}</td>
-              <td class="py-2 pr-3">
-                <span class="num inline-block w-7 font-semibold max-sm:block">{{ t.rv ?? '—' }}</span>
-                <Sparkline v-if="t.r.length > 1" :points="t.r" color="hand-r" :label="`${t.name} right`" />
-              </td>
-              <td class="py-2 pr-3">
-                <span class="num inline-block w-7 font-semibold max-sm:block">{{ t.lv ?? '—' }}</span>
-                <Sparkline v-if="t.l.length > 1" :points="t.l" color="hand-l" :label="`${t.name} left`" />
-              </td>
-              <td class="num py-2" :class="t.asym != null && t.asym >= 20 ? 'text-clay' : 'text-muted'">
-                {{ t.asym == null ? '—' : t.asym === 0 ? 'Even' : `${t.asym}% lower ${t.lower}` }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="hint mt-2">Scores out of 100 from the latest set. Hover a trend line for earlier sets.</p>
-        <p v-for="u in m.untested" :key="u.hand" class="mt-2 text-sm text-muted">
-          {{ u.hand === 'left' ? 'Left' : 'Right' }} hand not tested yet for {{ list(u.tests.map((t) => t.name)) }}.
-          <button type="button" class="link" @click="go('tests', u.tests[0].id as TestTab, u.hand)">Test {{ u.hand }} hand</button>
-        </p>
-      </ReportSection>
-
-      <ReportSection v-model="report.include.rom" title="Range of motion" :available="has.rom" @do-it="go('tests', 'mirror')">
-        <div class="space-y-5">
-          <div v-for="h in m.romHands" :key="h">
-            <p class="mb-2 text-sm"><span class="font-semibold">{{ h === 'right' ? 'Right' : 'Left' }} hand</span> <span class="text-muted">{{ fmtDate(m.rom[h]!.date) }}</span></p>
-            <div class="grid max-w-3xl grid-cols-5 gap-x-2 gap-y-3 sm:grid-cols-9">
-              <PoseThumb
-                v-for="(p, i) in m.poses"
-                :key="p.id"
-                :pose="p"
-                :side="h"
-                :result="m.rom[h]!.poses[i]"
-                :neutral-pitch="m.rom[h]!.neutralPitch"
-              />
-            </div>
-          </div>
-          <p class="hint">Solid hand: the best position reached. Faint outline: the goal pose.</p>
-          <p v-if="m.romHands.length === 1" class="text-sm text-muted">
-            {{ m.romHands[0] === 'right' ? 'Left' : 'Right' }} hand not tested yet.
-            <button type="button" class="link" @click="go('tests', 'mirror', m.romHands[0] === 'right' ? 'left' : 'right')">
-              Test {{ m.romHands[0] === 'right' ? 'left' : 'right' }} hand
-            </button>
-          </p>
+        <div class="mt-5 flex flex-col items-start border-t border-line pt-2 text-sm">
+          <button type="button" class="link" @click="exportFhir">Download FHIR record</button>
+          <button type="button" class="link" @click="exportAll">Download all data</button>
+          <button type="button" class="link !text-clay" @click="clearAll">Delete all data</button>
         </div>
-      </ReportSection>
-
-      <ReportSection v-model="report.include.symptoms" title="Symptoms" :available="has.symptoms" @do-it="go('checkin')">
-        <p v-for="line in symptomText" :key="line" class="max-w-2xl">{{ line }}</p>
-      </ReportSection>
-
-      <ReportSection v-model="report.include.painMap" title="Pain map" :available="has.painMap" todo="No areas marked yet." @do-it="go('checkin')">
-        <div class="flex gap-8">
-          <figure v-for="h in HANDS" :key="h" class="w-24">
-            <HandMap :counts="m.regionCounts[h]" :side="h" />
-            <figcaption class="hint mt-1 text-center capitalize">{{ h }}</figcaption>
-          </figure>
-        </div>
-      </ReportSection>
-
-      <ReportSection v-model="report.include.questions" title="Lines for questions" available>
-        <div class="max-w-md space-y-4 pt-2" aria-hidden="true">
-          <div v-for="i in 3" :key="i" class="border-b border-line" />
-        </div>
-      </ReportSection>
+      </aside>
     </div>
   </div>
 </template>

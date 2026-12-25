@@ -8,6 +8,7 @@ import {
   HOLD, createMatcher, mirrorScore, pickHand, normalizeHand, type PoseResult, type PoseStatus, type Pt,
 } from '../../engine/handPose';
 import { blendShape, drawGuideHand, guideLandmarks, VIEW_SIDE } from '../../engine/guideHand';
+import { STATUS_WORD } from '../../engine/poseThumb';
 import PoseThumb from '../PoseThumb.vue';
 
 const POSE_MS = 25000;      // time per pose (only while a hand is visible)
@@ -222,7 +223,7 @@ function animateGuide() {
   if (!c) return;
   const dpr = window.devicePixelRatio || 1;
   const { clientWidth: w, clientHeight: h } = c;
-  if (c.width !== w * dpr) {
+  if (c.width !== w * dpr || c.height !== h * dpr) {
     c.width = w * dpr;
     c.height = h * dpr;
   }
@@ -237,7 +238,7 @@ function animateGuide() {
   const pts = guideLandmarks(shape, app.hand, opp != null && wave > 0.6 ? opp : null);
   const css = getComputedStyle(document.documentElement);
   const col = (n: string) => `rgb(${css.getPropertyValue(`--${n}`).trim().split(/\s+/).join(',')})`;
-  drawGuideHand(g, pts, w, h, { stroke: col('sage'), fill: col('raised'), mirror: true, yaw: p.id.startsWith('wrist') ? VIEW_SIDE : undefined, thumbFront: shape.thumbTuck > 0.2 || (opp != null && wave > 0.6) });
+  drawGuideHand(g, pts, w, h, { stroke: col('sage'), fill: col('panel'), mirror: true, yaw: p.id.startsWith('wrist') ? VIEW_SIDE : undefined, thumbFront: shape.thumbTuck > 0.2 || (opp != null && wave > 0.6) });
 }
 
 /* ---------------- verify + save ---------------- */
@@ -248,6 +249,7 @@ const statusLabels: Record<PoseStatus, string> = {
   skipped: 'Could not do',
   painful: 'Too painful',
 };
+const STRIP_WORD = { ...STATUS_WORD, skipped: 'Skipped' };
 const score = computed(() => mirrorScore(results.value));
 const redo = computed(() => results.value.flatMap((r, i) => (r.status === 'skipped' || r.status === 'partial' ? [i] : [])));
 
@@ -343,49 +345,55 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
-      <div class="stage md:aspect-auto md:min-h-[360px]" :class="phase === 'playing' ? 'max-md:absolute max-md:right-2 max-md:top-2 max-md:h-32 max-md:w-28 max-md:border max-md:border-line' : 'aspect-[4/3]'">
+      <div v-if="phase !== 'playing'" class="stage aspect-[4/3] !bg-panel md:aspect-auto md:min-h-[360px]">
         <canvas ref="guide" class="absolute inset-0 h-full w-full" aria-hidden="true" />
-        <p class="absolute left-4 top-3 text-sm text-muted" :class="phase === 'playing' && 'max-md:sr-only'">Guide</p>
+        <p class="absolute left-4 top-3 text-sm text-panel-fg">Guide</p>
       </div>
-    </div>
 
-    <!-- Live pose panel -->
-    <div v-if="phase === 'playing'" class="grid gap-4 md:grid-cols-[3fr_2fr]">
-      <div>
-        <p class="num text-sm text-muted">Pose {{ qi + 1 }} of {{ queue.length }}</p>
-        <h3 class="mt-1 text-2xl">{{ pose.name }}</h3>
-        <p class="mt-2 max-w-prose">{{ pose.cue }}</p>
-        <p v-if="pose.id === 'oppose'" class="num mt-2 text-sm text-muted">
+      <!-- Current pose. On phones the guide sits in the corner of the camera view. -->
+      <div v-else class="flex flex-col md:row-span-2 md:rounded-2xl md:bg-panel md:p-6">
+        <div class="stage !bg-panel max-md:absolute max-md:right-2 max-md:top-2 max-md:h-32 max-md:w-28 md:min-h-[150px] md:flex-1 md:rounded-none">
+          <canvas ref="guide" class="absolute inset-0 h-full w-full" aria-hidden="true" />
+        </div>
+        <p class="num text-sm text-muted md:mt-3 md:text-panel-fg">Pose {{ qi + 1 }} of {{ queue.length }}</p>
+        <h2 class="mt-0.5 text-2xl">{{ pose.name }}</h2>
+        <p class="mt-1.5">{{ pose.cue }}</p>
+        <p v-if="pose.id === 'oppose'" class="num mt-1.5 text-sm">
           {{ ctx.touched < 4 ? `Next: ${['index', 'middle', 'ring', 'little'][ctx.touched]} finger (${ctx.touched} of 4 done)` : 'All four touched' }}
         </p>
-      </div>
-      <div class="space-y-3 md:pt-6">
-        <div class="flex items-baseline justify-between text-sm">
-          <span>{{ live.celebrate ? 'Matched' : live.holdMs > 0 ? 'Hold it…' : 'Match' }}</span>
-          <span class="num text-muted">{{ Math.round(live.match * 100) }}%</span>
+        <div class="mt-4 flex items-baseline justify-between text-sm font-semibold">
+          <span>{{ live.celebrate ? 'Matched' : live.holdMs > 0 ? 'Good, hold it there' : 'Match' }}</span>
+          <span class="num">{{ Math.round(live.match * 100) }}%</span>
         </div>
-        <div class="h-2 overflow-hidden rounded-full bg-line" role="meter" :aria-valuenow="Math.round(live.match * 100)" aria-valuemin="0" aria-valuemax="100" aria-label="Pose match">
+        <div class="mt-1.5 h-2.5 overflow-hidden rounded-full bg-line md:bg-ink/60" role="meter" :aria-valuenow="Math.round(live.match * 100)" aria-valuemin="0" aria-valuemax="100" aria-label="Pose match">
           <div
             class="h-full rounded-full transition-[width] duration-150"
             :class="live.holdMs > 0 || live.celebrate ? 'bg-sage' : 'bg-sage/50'"
             :style="{ width: `${Math.round((live.celebrate ? 1 : live.holdMs > 0 ? Math.max(live.match, live.holdMs / HOLD.needMs) : live.match) * 100)}%` }"
           />
         </div>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
-          <button type="button" class="btn-pain max-md:min-h-14 max-md:flex-[2] max-md:whitespace-nowrap max-md:px-3" title="Shortcut: P" aria-keyshortcuts="P" @click="finishPose('painful')">Too painful, skip pose</button>
-          <button type="button" class="btn border border-line text-fg hover:border-muted max-md:min-h-14 max-md:flex-1" title="Shortcut: N" aria-keyshortcuts="N" @click="finishPose('skipped')">Next</button>
-          <button type="button" class="btn-quiet px-0 max-md:w-full" @click="endEarly">End and review</button>
+        <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button type="button" class="btn-pain min-h-14 flex-[2] whitespace-nowrap px-3" title="Shortcut: P" aria-keyshortcuts="P" @click="finishPose('painful')">Too painful, skip pose</button>
+          <button type="button" class="btn min-h-14 flex-1 border border-muted/60 text-fg hover:border-fg" title="Shortcut: N" aria-keyshortcuts="N" @click="finishPose('skipped')">Next</button>
+          <button type="button" class="btn w-full text-fg hover:underline" @click="endEarly">End and review</button>
         </div>
-        <p class="text-xs text-muted">If the camera misreads a pose, you can correct it before saving.</p>
+        <p class="text-center text-sm text-muted md:text-panel-fg">You can correct any result before saving.</p>
       </div>
-      <ol class="flex gap-1.5 md:col-span-2" aria-label="Pose progress">
+
+      <ol v-if="phase === 'playing'" class="flex gap-1 max-md:mt-2 md:col-start-1 md:row-start-2 md:self-end" aria-label="Pose progress">
         <li
           v-for="(i, k) in queue"
           :key="i"
-          :title="POSES[i].name"
-          class="h-1.5 flex-1 rounded-full"
-          :class="k < qi ? (results[i].status === 'painful' ? 'bg-clay' : results[i].status === 'matched' ? 'bg-sage' : 'bg-muted/60') : k === qi ? 'bg-fg' : 'bg-line'"
-        />
+          class="min-w-0 flex-1 rounded-xl border-2 px-0.5 py-1 text-center text-xs leading-tight"
+          :class="k === qi ? 'border-sage' : 'border-transparent'"
+          :aria-current="k === qi ? 'step' : undefined"
+        >
+          <PoseThumb :pose="POSES[i]" :side="app.hand" :result="k < qi ? results[i] : undefined" :neutral-pitch="ctx.neutralPitch" :label="false" class="mx-auto max-w-[60px]" />
+          <span class="block max-md:sr-only" :class="k === qi ? 'font-semibold' : 'text-muted'">{{ POSES[i].short }}</span>
+          <span class="block font-semibold max-md:sr-only" :class="k < qi && results[i].status === 'painful' ? 'text-clay' : k < qi && results[i].status === 'matched' ? 'text-sage' : 'text-fg'">
+            {{ k < qi ? STRIP_WORD[results[i].status] : k === qi ? 'Now' : '&nbsp;' }}
+          </span>
+        </li>
       </ol>
     </div>
 

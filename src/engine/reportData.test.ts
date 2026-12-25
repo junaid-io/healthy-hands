@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReport, fmtBirthDate, symptomLines } from './reportData';
+import { buildReport, fmtBirthDate, plainSummary, symptomLines } from './reportData';
 import { notableAnswers } from './checkinSurvey';
 import type { MotorRunRecord, PainLogRecord } from './storage';
 
@@ -67,5 +67,27 @@ describe('Report model', () => {
     expect(fmtBirthDate('1985-03-14')).toContain('1985');
     expect(fmtBirthDate('')).toBe('');
     expect(fmtBirthDate('14 Mar')).toBe('');
+  });
+});
+
+describe('Plain summary', () => {
+  const pair = (right: number, left: number) => [run({ hand: 'right', score: right, sessionId: 'a' }), run({ hand: 'left', score: left, sessionId: 'b' })];
+
+  it('leads with the biggest gap between hands', () => {
+    const runs = [...pair(80, 60), run({ testType: 'tap', hand: 'right', score: 40, sessionId: 'c' }), run({ testType: 'tap', hand: 'left', score: 80, sessionId: 'd' })];
+    const s = plainSummary(buildReport(runs, []));
+    expect(s.title).toBe('Your right hand is behind on Endurance');
+    expect(s.lines).toEqual(['On Endurance, your right hand scored 50% lower than your left.', 'On Control, your left hand scored 25% lower than your right.']);
+  });
+  it('avoids statistics and merges a drop with the gap it explains', () => {
+    const left = [66, 64, 65, 40].map((score, i) => run({ hand: 'left', score, sessionId: `l${i}`, createdAt: i + 1 }));
+    const s = plainSummary(buildReport([run({ hand: 'right', score: 80, sessionId: 'r' }), ...left], []));
+    expect(s.lines).toEqual(['On Control, your left hand scored 50% lower than your right, and lower than its own usual.']);
+  });
+  it('has something useful to say with little or no data', () => {
+    expect(plainSummary(buildReport([], [])).title).toBe('Your report starts with a test');
+    expect(plainSummary(buildReport([run({})], [])).title).toBe('One hand tested so far');
+    expect(plainSummary(buildReport(pair(80, 78), [])).title).toBe('Your hands are scoring about the same');
+    expect(plainSummary(buildReport([], [log({ survey: { night: 3 } })])).title).toBe('Your symptoms are waking you');
   });
 });
